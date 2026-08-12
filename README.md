@@ -1,6 +1,14 @@
 # HeatWatch
 
-Native macOS menu bar app for long-running high CPU alerts.
+Native macOS app for long-running high CPU alerts.
+
+## Open in Xcode
+
+```zsh
+open /Users/tanghuaizhe/Dev/HeatWatch/HeatWatch.xcodeproj
+```
+
+Use the `HeatWatch` scheme and `My Mac` destination.
 
 ## Build
 
@@ -8,10 +16,31 @@ Native macOS menu bar app for long-running high CPU alerts.
 /Users/tanghuaizhe/Dev/HeatWatch/scripts/build_app.sh
 ```
 
-The packaged app is written to:
+The script builds the Xcode project in Release configuration and copies the packaged app to:
 
 ```zsh
 /Users/tanghuaizhe/Applications/HeatWatch.app
+```
+
+Direct Xcode build:
+
+```zsh
+xcodebuild -project HeatWatch.xcodeproj \
+  -scheme HeatWatch \
+  -destination 'platform=macOS' \
+  -configuration Debug \
+  build
+```
+
+Archive:
+
+```zsh
+xcodebuild -project HeatWatch.xcodeproj \
+  -scheme HeatWatch \
+  -destination 'generic/platform=macOS' \
+  -configuration Release \
+  -archivePath .build/archives/HeatWatch.xcarchive \
+  archive
 ```
 
 ## Developer ID Distribution
