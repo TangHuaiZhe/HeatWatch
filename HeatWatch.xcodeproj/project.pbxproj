@@ -10,6 +10,7 @@
 		000000000000000000000015 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000007 /* main.swift */; };
 		000000000000000000000016 /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 000000000000000000000014 /* AppKit.framework */; };
 		000000000000000000000018 /* UserNotifications.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 000000000000000000000017 /* UserNotifications.framework */; };
+		00000000000000000000001D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001E /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -22,6 +23,8 @@
 		000000000000000000000019 /* build_app.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = scripts/build_app.sh; sourceTree = "<group>"; };
 		00000000000000000000001A /* distribute_zip.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = scripts/distribute_zip.sh; sourceTree = "<group>"; };
 		00000000000000000000001B /* Package.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Package.swift; sourceTree = "<group>"; };
+		00000000000000000000001E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		00000000000000000000001F /* generate_app_icon.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = scripts/generate_app_icon.py; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -43,6 +46,7 @@
 				000000000000000000000005 /* Sources */,
 				000000000000000000000006 /* Frameworks */,
 				00000000000000000000001C /* Scripts */,
+				00000000000000000000001E /* Assets.xcassets */,
 				000000000000000000000008 /* Info.plist */,
 				000000000000000000000009 /* README.md */,
 				00000000000000000000001B /* Package.swift */,
@@ -80,6 +84,7 @@
 			children = (
 				000000000000000000000019 /* build_app.sh */,
 				00000000000000000000001A /* distribute_zip.sh */,
+				00000000000000000000001F /* generate_app_icon.py */,
 			);
 			name = Scripts;
 			sourceTree = "<group>";
@@ -143,6 +148,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				00000000000000000000001D /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -276,6 +282,7 @@
 		000000000000000000000012 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -299,6 +306,7 @@
 		000000000000000000000013 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;

@@ -22,6 +22,12 @@ The script builds the Xcode project in Release configuration and copies the pack
 /Users/tanghuaizhe/Applications/HeatWatch.app
 ```
 
+Regenerate the app icon:
+
+```zsh
+/Users/tanghuaizhe/Dev/HeatWatch/scripts/generate_app_icon.py
+```
+
 Direct Xcode build:
 
 ```zsh
