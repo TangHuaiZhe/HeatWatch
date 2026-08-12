@@ -1,0 +1,9 @@
+.DS_Store
+.build/
+.swiftpm/
+dist/
+*.xcuserdata/
+DerivedData/
+*.app/
+*.zip
+*.sha256
