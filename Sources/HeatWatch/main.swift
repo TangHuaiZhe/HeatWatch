@@ -9,6 +9,14 @@ struct ProcessSample {
     let memory: Double
     let command: String
 
+    var executableName: String {
+        URL(fileURLWithPath: command).lastPathComponent
+    }
+
+    var isSuggestd: Bool {
+        executableName == "suggestd"
+    }
+
     var displayName: String {
         let nsCommand = command as NSString
         let base = nsCommand.lastPathComponent
@@ -33,6 +41,7 @@ struct AlertEvent: Codable {
     let cpu: Double
     let peakCPU: Double
     let reason: String
+    let action: String?
 }
 
 struct TrackRecord {
@@ -82,6 +91,11 @@ final class AppSettings {
         set { defaults.set(newValue, forKey: "ignoreText") }
     }
 
+    var autoKillSuggestd: Bool {
+        get { defaults.bool(forKey: "autoKillSuggestd") }
+        set { defaults.set(newValue, forKey: "autoKillSuggestd") }
+    }
+
     var ignorePatterns: [String] {
         ignoreText
             .split(whereSeparator: \.isNewline)
@@ -128,6 +142,38 @@ enum ProcessSampler {
                 return nil
             }
             return ProcessSample(pid: pid, ppid: ppid, cpu: cpu, memory: memory, command: String(parts[4]))
+        }
+    }
+}
+
+enum ProcessTerminator {
+    static func terminateSuggestd(_ sample: ProcessSample) -> String {
+        guard sample.isSuggestd else {
+            return "未执行：目标不是 suggestd"
+        }
+
+        // Re-check the PID immediately before signalling it so a reused PID cannot be terminated accidentally.
+        guard let current = ProcessSampler.sample().first(where: { $0.pid == sample.pid }) else {
+            return "未执行：suggestd 已退出"
+        }
+        guard current.isSuggestd else {
+            return "未执行：PID \(sample.pid) 当前已不是 suggestd"
+        }
+
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/kill")
+        task.arguments = ["-TERM", String(sample.pid)]
+        task.standardOutput = FileHandle.nullDevice
+        task.standardError = FileHandle.nullDevice
+
+        do {
+            try task.run()
+            task.waitUntilExit()
+            return task.terminationStatus == 0
+                ? "已发送 SIGTERM"
+                : "终止失败（kill 退出码 \(task.terminationStatus)）"
+        } catch {
+            return "终止失败：无法执行 kill"
         }
     }
 }
@@ -278,6 +324,13 @@ final class MonitorController {
     }
 
     private func sendAlert(sample: ProcessSample, record: TrackRecord, reason: String) {
+        let action: String?
+        if settings.autoKillSuggestd && sample.isSuggestd {
+            action = ProcessTerminator.terminateSuggestd(sample)
+        } else {
+            action = nil
+        }
+
         let event = AlertEvent(
             date: Date(),
             pid: sample.pid,
@@ -285,14 +338,16 @@ final class MonitorController {
             command: sample.command,
             cpu: sample.cpu,
             peakCPU: record.peakCPU,
-            reason: reason
+            reason: reason,
+            action: action
         )
         eventStore.add(event)
 
         let content = UNMutableNotificationContent()
         content.title = "高资源占用：\(sample.displayName)"
         content.subtitle = "PID \(sample.pid)"
-        content.body = "\(reason)。当前 \(formatCPU(sample.cpu))，峰值 \(formatCPU(record.peakCPU))。"
+        let actionText = action.map { " 自动处理：\($0)。" } ?? ""
+        content.body = "\(reason)。当前 \(formatCPU(sample.cpu))，峰值 \(formatCPU(record.peakCPU))。\(actionText)"
         content.sound = .default
 
         let request = UNNotificationRequest(
@@ -392,11 +447,16 @@ final class PreferencesWindowController: NSWindowController {
     private let intervalField = NSTextField()
     private let cooldownMinutesField = NSTextField()
     private let ignoreTextView = NSTextView()
+    private let autoKillSuggestdButton = NSButton(
+        checkboxWithTitle: "报警时自动终止 suggestd",
+        target: nil,
+        action: nil
+    )
 
     init(monitor: MonitorController) {
         self.monitor = monitor
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 430),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 520),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -437,6 +497,11 @@ final class PreferencesWindowController: NSWindowController {
         root.addArrangedSubview(formRow("中强度持续时间 (分钟)", midMinutesField))
         root.addArrangedSubview(formRow("采样间隔 (秒)", intervalField))
         root.addArrangedSubview(formRow("重复通知冷却 (分钟)", cooldownMinutesField))
+        root.addArrangedSubview(autoKillSuggestdButton)
+
+        let autoKillNote = NSTextField(labelWithString: "仅精确匹配进程名 suggestd；开启后报警时发送 SIGTERM。")
+        autoKillNote.textColor = .secondaryLabelColor
+        root.addArrangedSubview(autoKillNote)
 
         let ignoreLabel = NSTextField(labelWithString: "忽略列表，每行一个进程名或路径片段")
         root.addArrangedSubview(ignoreLabel)
@@ -485,6 +550,7 @@ final class PreferencesWindowController: NSWindowController {
         intervalField.stringValue = clean(settings.sampleInterval)
         cooldownMinutesField.stringValue = clean(settings.notifyCooldown / 60)
         ignoreTextView.string = settings.ignoreText
+        autoKillSuggestdButton.state = settings.autoKillSuggestd ? .on : .off
     }
 
     @objc private func saveTapped() {
@@ -496,6 +562,7 @@ final class PreferencesWindowController: NSWindowController {
         settings.sampleInterval = intervalField.doubleValue
         settings.notifyCooldown = cooldownMinutesField.doubleValue * 60
         settings.ignoreText = ignoreTextView.string
+        settings.autoKillSuggestd = autoKillSuggestdButton.state == .on
         monitor.reschedule()
         monitor.tick()
         close()
@@ -547,7 +614,7 @@ final class HistoryWindowController: NSWindowController {
         return """
         \(formatter.string(from: event.date))  \(event.displayName)
         PID \(event.pid)  当前 \(formatCPU(event.cpu))  峰值 \(formatCPU(event.peakCPU))
-        \(event.reason)
+        \(event.reason)\(event.action.map { "\n自动处理：\($0)" } ?? "")
         \(event.command)
         """
     }
@@ -596,7 +663,7 @@ final class DashboardWindowController: NSWindowController {
         let title = NSTextField(labelWithString: "HeatWatch")
         title.font = NSFont.systemFont(ofSize: 24, weight: .semibold)
 
-        let subtitle = NSTextField(labelWithString: "持续监控长时间高 CPU 占用，只提醒，不自动结束进程。")
+        let subtitle = NSTextField(labelWithString: "持续监控长时间高 CPU 占用；默认只提醒，可单独开启 suggestd 自动终止。")
         subtitle.textColor = .secondaryLabelColor
 
         textView.isEditable = false
@@ -644,6 +711,7 @@ final class DashboardWindowController: NSWindowController {
         规则: CPU >= \(Int(settings.highCPU))% 持续 \(formatMinutes(settings.highSeconds))；CPU >= \(Int(settings.midCPU))% 持续 \(formatMinutes(settings.midSeconds))
         采样间隔: \(Int(settings.sampleInterval)) 秒
         重复通知冷却: \(formatMinutes(settings.notifyCooldown))
+        suggestd 自动终止: \(settings.autoKillSuggestd ? "已开启" : "已关闭")
         """
     }
 
@@ -660,7 +728,8 @@ final class DashboardWindowController: NSWindowController {
 
     private func alertSection() -> String {
         let rows = monitor.eventStore.events.prefix(8).map { event in
-            "\(shortDate(event.date))  PID \(event.pid)  \(formatCPU(event.cpu))  \(event.displayName)\n  \(event.reason)"
+            let action = event.action.map { "\n  自动处理：\($0)" } ?? ""
+            return "\(shortDate(event.date))  PID \(event.pid)  \(formatCPU(event.cpu))  \(event.displayName)\n  \(event.reason)\(action)"
         }
         return "最近报警\n" + (rows.isEmpty ? "暂无报警" : rows.joined(separator: "\n"))
     }

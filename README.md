@@ -98,6 +98,7 @@ open /Users/tanghuaizhe/Applications/HeatWatch.app
 - macOS notifications
 - Alert history
 - Threshold, interval, cooldown, and ignore-list settings
+- Optional automatic termination of the exact suggestd process when it triggers an alert
 - Login-start toggle from the menu
 
 ## Defaults
@@ -106,6 +107,7 @@ open /Users/tanghuaizhe/Applications/HeatWatch.app
 - CPU >= 50% for 10 minutes
 - Sample every 15 seconds
 - Do not repeat the same PID notification within 15 minutes
+- Automatic suggestd termination is disabled by default; when enabled, HeatWatch sends SIGTERM only after an alert is triggered
 
 ## Old Script Monitor
 
