@@ -120,6 +120,14 @@ enum ProcessSampler {
         task.standardOutput = pipe
         task.standardError = FileHandle.nullDevice
 
+        // 经 launchd 启动的 GUI app 可能继承 C locale（LANG 为空），此时 ps 会把
+        // comm 字段里的中文高位字节转义成 M-x / M^X 形式，导致中文名乱码。
+        // 显式为子进程注入 UTF-8 locale，保证 ps 输出原始 UTF-8 字节。
+        var environment = ProcessInfo.processInfo.environment
+        environment["LANG"] = "en_US.UTF-8"
+        environment["LC_ALL"] = "en_US.UTF-8"
+        task.environment = environment
+
         do {
             try task.run()
         } catch {
@@ -141,8 +149,41 @@ enum ProcessSampler {
                   let memory = Double(parts[3]) else {
                 return nil
             }
-            return ProcessSample(pid: pid, ppid: ppid, cpu: cpu, memory: memory, command: String(parts[4]))
+            let command = decodeMetaEscapedIfNeeded(String(parts[4]))
+            return ProcessSample(pid: pid, ppid: ppid, cpu: cpu, memory: memory, command: command)
         }
+    }
+
+    // 兜底：极少数情况下 ps 仍输出 cat -v 式 meta 转义（M-x / M^X），这里按逆规则
+    // 还原成高位字节再按 UTF-8 解码；还原不出合法 UTF-8 时返回原串。
+    private static func decodeMetaEscapedIfNeeded(_ string: String) -> String {
+        guard string.contains("M-") || string.contains("M^") else { return string }
+
+        var bytes: [UInt8] = []
+        var i = string.startIndex
+        while i < string.endIndex {
+            let ch = string[i]
+            let next = string.index(after: i)
+            if ch == "M", next < string.endIndex, string[next] == "-" || string[next] == "^" {
+                let mark = string[next]
+                let x = string.index(after: next)
+                if x < string.endIndex, let code = string[x].asciiValue {
+                    let byte: UInt8 = mark == "^" ? (0x80 | (code & 0x1F)) : (0x80 | code)
+                    bytes.append(byte)
+                    i = string.index(after: x)
+                    continue
+                }
+            }
+
+            if let code = ch.asciiValue {
+                bytes.append(code)
+            } else {
+                bytes.append(contentsOf: ch.utf8)
+            }
+            i = next
+        }
+
+        return String(data: Data(bytes), encoding: .utf8) ?? string
     }
 }
 
